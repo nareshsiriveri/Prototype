@@ -1,0 +1,212 @@
+
+
+Skip to content
+Using Gmail with screen readers
+1 of 23,467
+Image
+Inbox
+
+Naresh Kumar Siriveri <siriverikram8@gmail.com>
+7:37 AM (0 minutes ago)
+to me
+
+# #!/usr/bin/env python3
+“””
+mockup-to-spec
+
+Turn a UI mockup / diagram image into a structured Markdown implementation
+spec that a text-based coding agent (e.g. GitHub Copilot CLI / coding agent)
+can read and code against.
+
+## Usage
+
+```
+python mockup_to_spec.py path/to/mockup.png
+python mockup_to_spec.py designs/ # whole folder
+python mockup_to_spec.py mockup.png -o spec.md # custom output path
+python mockup_to_spec.py designs/ --force # regenerate stale specs
+```
+
+For each <image> it writes <image>.spec.md next to it. The coding agent then
+reads the .spec.md like any normal file.
+
+## Setup
+
+```
+pip install anthropic
+export ANTHROPIC_API_KEY=sk-ant-...
+```
+
+To use a different provider, edit describe_mockup() — the rest is provider
+agnostic.
+“””
+
+import argparse
+import base64
+import os
+import sys
+from pathlib import Path
+
+# Image extensions we treat as mockups.
+
+IMAGE_EXTS = {”.png”, “.jpg”, “.jpeg”, “.webp”, “.gif”}
+
+# Maps file extension -> media type the API expects.
+
+MEDIA_TYPES = {
+“.png”: “image/png”,
+“.jpg”: “image/jpeg”,
+“.jpeg”: “image/jpeg”,
+“.webp”: “image/webp”,
+“.gif”: “image/gif”,
+}
+
+MODEL = “claude-opus-4-20250514” # any vision-capable model works
+
+PROMPT = “””
+You are turning a UI mockup or diagram into an implementation spec for a
+developer who cannot see the image. Be precise and concrete. Produce GitHub-
+flavored Markdown with exactly these sections:
+
+## Overview
+
+One paragraph: what this screen/component is and its purpose.
+
+## Layout
+
+Describe the layout regions top-to-bottom, left-to-right: header, sidebar,
+main content, footer, etc. Note alignment, columns, and rough spacing.
+
+## Components
+
+A nested bullet list forming the component hierarchy. For each component note:
+its type (button, card, input, nav, etc.), visible text/labels, and key
+styling (color, size, emphasis) only where it clearly matters.
+
+## Content
+
+All literal text visible in the mockup, so nothing is invented or missed.
+
+## States & Interactions
+
+Any interactive elements and their implied states (hover, active, disabled,
+empty, loading, error). If none are visible, say so.
+
+## Suggested Implementation
+
+A proposed component breakdown (component names + responsibilities) and any
+layout technique worth noting (flex, grid, etc.).
+
+Do not include preamble or closing remarks — start directly with `## Overview`.
+If the image is a diagram rather than a UI, adapt the sections sensibly
+(e.g. describe nodes, edges, and flow instead of components).
+“””
+
+def encode_image(path: Path) -> tuple[str, str]:
+“”“Return (base64_data, media_type) for an image file.”””
+media_type = MEDIA_TYPES.get(path.suffix.lower())
+if media_type is None:
+raise ValueError(f”Unsupported image type: {path.suffix}”)
+data = base64.standard_b64encode(path.read_bytes()).decode(“utf-8”)
+return data, media_type
+
+def describe_mockup(path: Path) -> str:
+“”“Send the image to a vision model and return the Markdown spec.
+
+```
+Swap the body of this function to use OpenAI / Gemini instead — keep the
+signature (Path in, Markdown str out) and the rest of the script is fine.
+"""
+try:
+import anthropic
+except ImportError:
+sys.exit("Missing dependency. Run: pip install anthropic")
+
+if not os.environ.get("ANTHROPIC_API_KEY"):
+sys.exit("Set the ANTHROPIC_API_KEY environment variable first.")
+
+data, media_type = encode_image(path)
+client = anthropic.Anthropic()
+
+message = client.messages.create(
+model=MODEL,
+max_tokens=2000,
+messages=[
+{
+"role": "user",
+"content": [
+{
+"type": "image",
+"source": {
+"type": "base64",
+"media_type": media_type,
+"data": data,
+},
+},
+{"type": "text", "text": PROMPT},
+],
+}
+],
+)
+return "".join(block.text for block in message.content if block.type == "text")
+```
+
+def spec_path_for(image: Path) -> Path:
+“”“designs/login.png -> designs/login.png.spec.md”””
+return image.with_suffix(image.suffix + “.spec.md”)
+
+def is_stale(image: Path, spec: Path) -> bool:
+“”“True if the spec is missing or older than the image.”””
+return not spec.exists() or spec.stat().st_mtime < image.stat().st_mtime
+
+def collect_images(target: Path) -> list[Path]:
+“”“Resolve a file-or-directory argument into a list of image paths.”””
+if target.is_dir():
+return sorted(
+p for p in target.rglob(”*”) if p.suffix.lower() in IMAGE_EXTS
+)
+if target.suffix.lower() in IMAGE_EXTS:
+return [target]
+sys.exit(f”Not an image or directory: {target}”)
+
+def process(image: Path, out: Path | None, force: bool) -> None:
+spec = out or spec_path_for(image)
+if not force and out is None and not is_stale(image, spec):
+print(f” skip {image} (spec up to date)”)
+return
+print(f” spec {image} -> {spec}”)
+header = f”<!-- Auto-generated from {image.name} by mockup-to-spec. " \
+f"Do not edit by hand; rerun the tool instead. -->\n\n”
+spec.write_text(header + describe_mockup(image).strip() + “\n”)
+
+def main() -> None:
+parser = argparse.ArgumentParser(
+description=“Turn UI mockups/diagrams into Markdown specs a coding “
+“agent can read.”
+)
+parser.add_argument(“target”, type=Path,
+help=“An image file or a directory of images.”)
+parser.add_argument(”-o”, “–output”, type=Path,
+help=“Output path (single-image mode only).”)
+parser.add_argument(”–force”, action=“store_true”,
+help=“Regenerate even if the spec looks up to date.”)
+args = parser.parse_args()
+
+```
+images = collect_images(args.target)
+if not images:
+sys.exit("No images found.")
+if args.output and len(images) > 1:
+sys.exit("-o/--output only works with a single image.")
+
+print(f"Found {len(images)} image(s).")
+for image in images:
+try:
+process(image, args.output, args.force)
+except Exception as exc: # keep going on a folder run
+print(f" ERROR {image}: {exc}", file=sys.stderr)
+print("Done.")
+```
+
+if **name** == “**main**”:
+main()
